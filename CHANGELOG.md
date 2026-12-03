@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 2.0.0 — 2026-12-03（打通：76 节点落地）
+
+### 突破
+
+- **内嵌 mTLS 三人格**：libapp.so 中以 base64(JSON) 常量形式内嵌
+  api / subscription / oss 三张客户端证书（ssets/cer/ 是空的）
+- **OSS 配置密钥**：32 字节 XOR 密钥，用「明文以 {" 开头」两字节反推，
+  42 个候选里 1 秒命中
+- **真实域名与路径**：/api/v1/* 全是别名，真路径 /v2/*；
+  API = 1ytaxapi.*，订阅 = 1ytaxsub.*
+- **APXS 解密**：AES-256-GCM，AAD = "apex-sub-v2\0" + header[0:25] 一次通过，
+  key[2] 命中
+- **落地**：76 节点 / vless+xtls-rprx-vision / 10701–10785 / 111 规则
+
+### 新增
+
+- src/mtls.py：三身份 mTLS 客户端
+- src/fetch_all.py：端到端（OSS→登录→access_key→APXS→YAML）
+- 	ools/extract_embedded.py：取内嵌证书 + 反推 XOR 密钥
+- docs/12-full-chain.md：完整链路复现
+- eports/07-breakthrough.md：打通记录（含两次失败与一行逻辑 bug）
+
+### 修正
+
+- xtract_nodes.sniff 的 YAML 判定窗口 512 → 4096 字节
+- 订阅「不可用」的旧结论作废：展示域与真实域是两套
 ## 1.2.0 — 2026-12-03（协议规格与看门狗）
 
 ### 新增

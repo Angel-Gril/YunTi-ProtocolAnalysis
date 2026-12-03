@@ -1,22 +1,31 @@
-# 运行产物（含凭据，绝不入库）
+# 空配置文件（避免误提交证书与密钥）
 out/
+certs/
+*.pem
+*.p12
+*.apxs
+*xor_key*
+sub.yaml
+oss_config.json
+oss_inner.json
+libapp.so
+ApexCore
+*.apk
+*.exe
+*.ipk
+*.deb
+
+# 运行产物（含凭据，绝不入库）
 *.cookie
 cookie.txt
 auth.txt
 token.txt
 token.json
-*.apks
-*.apk
-*.exe
-*.dmg
-*.pkg
 
 # 抓包 / 二进制样本
 *.bin
 *.raw
 samples/x/
-samples/*.bin
-samples/*.apk
 
 # Python
 __pycache__/
@@ -34,3 +43,4 @@ Thumbs.db
 # 临时
 *.log
 *.tmp
+*.aotopsy/

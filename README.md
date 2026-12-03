@@ -20,13 +20,20 @@
 > 自动化提取的边界到底在哪一层？
 
 目标站点 `1yunti.com`（品牌：一云梯）在前端表现为一个普通 Bootstrap 面板，
-实测拆开后是**三套并存的接口层**：
+实测拆开后是**三层并存的接口**，且**网页看到的订阅地址是假的**：
 
 | 层 | 路径 | 真实状态 |
 |---|---|---|
-| 自定义业务层 | `/api/?action=login\|refreshcache\|resetSecuritynew\|gettipsbody…` | ✅ 全部可用，是网页真正调用的那一层 |
-| xboard 兼容层 | `/api/v1/guest/*`、`/api/v1/user/*`、`/api/v1/client/subscribe` | ⚠️ 部分可用；用户态路由一律 403；订阅路由被替换成落地页 |
-| 独立订阅域 | `1ytapi02.1ytsub.com/api/v1/client/subscribe?token=` | ❌ 观测期内源站宕机（CF 520/521） |
+| 自定义业务层 | `/api/?action=login\|refreshcache\|resetSecuritynew\|gettipsbody…` | ✅ 网页真正调用的那一层 |
+| xboard 兼容层 | `/api/v1/*` | ⚠️ **全是别名**，真路径是 `/v2/*`（见 [docs/12](docs/12-full-chain.md)） |
+| 展示用订阅链接 | `1ytapi02.1ytsub.com/api/v1/client/subscribe?token=` | ❌ 客户端**根本不走**这里，且该域早已宕机 |
+
+客户端真正用的链路是：
+
+```text
+OSS 配置（mTLS + XOR）→ 域名与路径映射 → /v2/auth/token → /v2/feed/access-token
+                      → /v2/feed/download?access_key=（mTLS）→ APXS v2 → mihomo YAML
+```
 
 同时，官方客户端是一个 **Flutter + Go(mihomo 内核)** 的双层结构，
 包名 `apex_client`，与 FlyBird 属于**同一套 Apex 客户端家族**：
@@ -46,9 +53,11 @@
 | 🧩 **客户端静态分析** | ✅ | 三平台拆包（APK / Linux / OpenWrt）；远程配置源 5 个；XOR+Base64；`X-Client-*` 全表 |
 | 📘 **厂商白皮书** | ✅ | OpenWrt 包里带 16 KB `SECURE-OPENWRT.md`，把协议与威胁模型写明了 |
 | 🧾 **客户端协议规格** | ✅ | 端点表 / 三种订阅形态 / 13 条错误语义 / 域名池逻辑，见 [docs/11](docs/11-client-protocol-spec.md) |
-| ⏱ **源站看门狗** | ✅ | `watch_sub.py` 轮询订阅，恢复即自动解密并落成 YAML |
-| 🔐 **APXS v2 信封** | 🟡 | 算法定死为 **Ed25519 + AES-256-GCM**；**3 个内置密钥常量已提取**，缺真信封定角色 |
-| 📦 **节点落地 YAML** | ❌ | 卡在订阅源站 520/521，见 [reports/02](reports/02-origin-520-521.md) |
+| 🔓 **内嵌 mTLS 三人格** | ✅ | `libapp.so` 里挖出 api / subscription / oss 三张客户端证书 |
+| 🔑 **OSS 配置密钥** | ✅ | 32 字节 XOR 密钥，用「明文前缀」两字节反推 |
+| 🗺 **真实域名与路径映射** | ✅ | `/api/v1/*` 全是别名，真路径 `/v2/*`，域名走 OSS 下发 |
+| 🔐 **APXS v2 解密** | ✅ | AES-256-GCM，三个候选密钥用 GCM tag 定角色 |
+| 📦 **节点落地 YAML** | ✅ | **76 节点 / 111 规则**，一条命令复现 |
 
 ## 🧩 协议速览
 
@@ -107,22 +116,19 @@ https://18.136.251.9/apos/1yt_apexv2.json
 ## 🚀 快速开始
 
 ```bash
-python3 -m pip install -r requirements.txt   # 仅 dnspython 可选；核心零依赖
+# ① 从客户端二进制里取出身份材料（一次即可）
+python3 tools/extract_embedded.py \
+    --lib out/libapp.so \
+    --out out/certs \
+    --payload out/oss_raw.bin \
+    --key-out out/xor_key.txt
 
-# 1) 可网达性自检（DNS 污染 / SNI 封锁 / 面板存活）
+# ② 全链路：OSS → 登录 → access_key → APXS → YAML
+python3 src/fetch_all.py --email <EMAIL> --password <PASSWORD> --out out
+
+# ③ 只看结构（不需要账号）
 python3 tools/probe_reachability.py --domain 1yunti.com
-
-# 2) 一键跑完全链路：登录 → 用户信息 → 节点清单 → 订阅
-python3 src/panel.py --email <EMAIL> --password <PASSWORD> --dump out/
-
-# 3) 只用现有 Cookie（避免二次登录把 session 顶掉）
 python3 src/panel.py --cookie out/cookie.txt --dump out/
-
-# 4) 若已拿到 APXS 信封
-python3 src/apxs_decrypt.py --in sub.apxs --out sub.yaml
-
-# 5) 源站恢复后一条命令搞定（轮询 → 嗅探 → 解密 → YAML）
-python3 src/watch_sub.py --url-file out/subscribe.txt --out out --interval 300
 ```
 
 产物目录：
@@ -141,9 +147,9 @@ out/
 | 路线 | 原理 | 依赖 | 状态 |
 |---|---|---|---|
 | **A. 网页会话** | 复用 `auth` Cookie 调 `action` API，读控制台内联 `subinfo` | 仅 python3 | ✅ 已验证 |
-| **B. 订阅直取** | 用 `T_` 令牌打订阅域，拿 base64/APXS | 需源站存活 | ❌ 520/521 |
-| **C. 客户端复现** | 逆向 `apex_client`，复刻 UA + `X-Client-*` + 信封解密 | APK/Linux/OpenWrt 包 | 🟡 头表+密钥候选已还原，缺站点包证书 |
-| **D. 远程配置** | 拉 `1yt_apexv2.json` 得域名池，绕过单域名封锁 | 需 OSS 凭证/证书 | ❌ 404 |
+| **B. 订阅直取** | 用 `T_` 令牌打订阅域，拿 base64/APXS | 需源站存活 | ❌ 展示域 520/521 |
+| **C. 客户端复现** | 借客户端自己的身份：内嵌证书 + XOR 密钥 + `/v2` 路径映射 | APK/Linux/OpenWrt 包 | ✅ **已打通，76 节点** |
+| **D. 远程配置** | 拉 `1yt_apexv2.json` 得域名池 | oss 证书 | ✅ 200（8956 B） |
 
 四条路线的判据、失败记录与下一步见 [docs/08-extraction-routes.md](docs/08-extraction-routes.md)。
 
@@ -171,6 +177,13 @@ out/
 | 18 | 客户端还有**第三种订阅形态**：`?flag=apex` + 服务端 `Apex.php` 插件做 **XOR 加密**，密钥须与打包机器人的 `XOR_KEY` 逐字节一致 |
 | 19 | 面板 `/Apex.php` 未部署（404 / `Api Error!`），客户端会降级到 APXS —— 所以线上走的是信封而不是 XOR |
 | 20 | SDK 结构已还原：`boardsdk` + `panels/xboard` + `adapters/v2board`，解释了「网页一套接口、客户端另一套」的根源 |
+| 21 | **三张 mTLS 客户端证书（api / subscription / oss）以 base64(JSON) 常量内嵌在 `libapp.so`**，不在 `assets/cer/` |
+| 22 | OSS 配置 = **XOR(32B 编译期密钥) + Base64**；密钥可用「明文以 `{"` 开头」两字节反推，1 秒命中 |
+| 23 | **`/api/v1/*` 全是别名**：`client/subscribe?token=` → `/v2/feed/download?access_key=`，`user/getSubscribe` → `/v2/feed/access-token` |
+| 24 | 真实域名是 `1ytaxapi.*`（API）/ `1ytaxsub.*`（订阅），面板展示的 `1ytapi02.1ytsub.com` 客户端根本不用 |
+| 25 | APXS v2 密钥定角色：`WARPkU2e1DJFP7OJ3Je6lIYMsR1IkPrhdyHaa5W04cA=` 为 AES-256-GCM 密钥，AAD = `"apex-sub-v2\0" + header[0:25]` 一次通过 |
+| 26 | 落地结果：**76 节点 / vless+xtls-rprx-vision / 端口 10701–10785 / 单域名 + 76 个随机 SNI / 111 规则**，与面板 `showserverlist` 完全吻合 |
+| 27 | 节点域名**只在该机场私有 DoH 有记录**，公共 DNS 查不到 —— 又一层反挖设计 |
 
 ## 🗂 目录结构
 
@@ -187,7 +200,8 @@ out/
 │   ├── 08-extraction-routes.md     四条路线与退出判据
 │   ├── 09-hardening-cwe602.md      厂商侧加固建议（CWE-602 / 307 / 798）
 │   ├── 10-openwrt-package.md       路由器包解剖 + 白皮书要点
-│   └── 11-client-protocol-spec.md  客户端协议规格（端点/形态/错误语义）
+│   ├── 11-client-protocol-spec.md  客户端协议规格（端点/形态/错误语义）
+│   └── 12-full-chain.md            **完整链路复现（已打通，76 节点）**
 ├── reports/                        过程记录（含失败与事故）
 ├── src/
 │   ├── ynk.py                      网络底座：DoH + SNI 直连 + 分块解码
@@ -196,12 +210,15 @@ out/
 │   ├── apxs_decrypt.py             信封解密 CLI
 │   ├── extract_nodes.py            节点抽取与渲染
 │   ├── health_check.py             订阅健康检查
-│   └── watch_sub.py                源站看门狗：恢复即自动出 YAML
+│   ├── watch_sub.py                源站看门狗：恢复即自动出 YAML
+│   ├── mtls.py                     三身份 mTLS 客户端
+│   └── fetch_all.py                **端到端：OSS→登录→订阅→解密→YAML**
 ├── tools/
 │   ├── probe_reachability.py       可达性与封锁判定
 │   ├── sni_bypass.py               SNI 子域绕行验证
 │   ├── apk_recon.py                APK 常量与端点提取
-│   └── sub_probe.py                订阅端点状态矩阵
+│   ├── sub_probe.py                订阅端点状态矩阵
+│   └── extract_embedded.py         **取内嵌证书 + 反推 XOR 密钥**
 ├── samples/                        脱敏样例
 └── tests/                          离线单测
 ```

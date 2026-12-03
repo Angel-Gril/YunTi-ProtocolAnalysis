@@ -38,7 +38,7 @@ def sniff(blob: bytes) -> str:
     if ap.looks_like_envelope(blob):
         return "apxs"
 
-    head = blob[:512]
+    head = blob[:4096]
     if b"proxies:" in head or b"proxy-groups:" in head:
         return "yaml"
 
