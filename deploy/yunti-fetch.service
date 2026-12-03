@@ -1,0 +1,17 @@
+[Unit]
+Description=YunTi subscription fetch (APXS v2)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=APP_DIR=/opt/yunti
+Environment=OUT_DIR=/var/lib/yunti
+Environment=ENV_FILE=/etc/yunti-fetch/env
+ExecStart=/opt/yunti/deploy/yunti-fetch.sh
+User=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/yunti

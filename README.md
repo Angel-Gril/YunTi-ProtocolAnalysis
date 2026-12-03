@@ -1,11 +1,30 @@
 <div align="center">
 
-# Yunti-ProtocolAnalysis
+  <img src="docs/images/logo.svg" width="96" alt="YunTi-ProtocolAnalysis">
 
-**一云梯 / apex_client 协议测绘与订阅提取**
+  <h1>YunTi-ProtocolAnalysis</h1>
 
-面板双栈（自定义 `action` API + xboard 兼容层） · SNI 子域绕行 · 订阅令牌单次生命周期 · APXS v2 信封线索 · 76 节点清单
+  <p>
+    <strong>一云梯 / apex_client 协议测绘与订阅提取</strong><br>
+    mTLS 三人格内嵌取证 · OSS 配置密钥反推 · <code>/v2</code> 路径映射还原 · APXS v2 解密 · 76 节点落地
+  </p>
 
+  <p>
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
+    <a href="NOTICE-LEGAL.md"><img alt="Usage" src="https://img.shields.io/badge/usage-authorized%20research-orange?style=flat-square"></a>
+    <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20OpenWrt-334155?style=flat-square">
+    <img alt="Client" src="https://img.shields.io/badge/client-7.3.1-0b7285?style=flat-square">
+    <a href="https://github.com/Angel-Gril/YunTi-ProtocolAnalysis/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Angel-Gril/YunTi-ProtocolAnalysis/ci.yml?style=flat-square&label=ci"></a>
+  </p>
+
+  <p>
+    <a href="#快速开始"><strong>快速开始</strong></a> ·
+    <a href="#功能特性">功能特性</a> ·
+    <a href="#协议速览">协议速览</a> ·
+    <a href="#提取路线">提取路线</a> ·
+    <a href="#关键发现">关键发现</a> ·
+    <a href="#目录结构">目录结构</a>
+  </p>
 </div>
 
 ---
@@ -113,7 +132,17 @@ https://18.136.251.9/apos/1yt_apexv2.json
 
 > `llguanglisf.com` 与 FlyBird 报告中的 `axbtapp-*.llguanglisf.com` 同源，可判定为同一上游供应商。
 
+> 面板展示的 1ytapi02.1ytsub.com 是**给网页看的假链接**；客户端真实链路（OSS → /v2 → APXS）见 [docs/12](docs/12-full-chain.md)。
+
 ## 🚀 快速开始
+
+三种形态，按需要选：
+
+| 方式 | 适合 | 命令 |
+|---|---|---|
+| **A. 一键脚本** | 本地快速跑通 | `scripts/local.sh all` / `scripts/local.ps1` |
+| **B. 分步执行** | 想看清每一步 | `extract_embedded.py` + `fetch_all.py` |
+| **C. systemd** | 服务器长期刷新 | `deploy/install.sh` |
 
 ```bash
 # ① 从客户端二进制里取出身份材料（一次即可）
@@ -213,6 +242,9 @@ out/
 │   ├── watch_sub.py                源站看门狗：恢复即自动出 YAML
 │   ├── mtls.py                     三身份 mTLS 客户端
 │   └── fetch_all.py                **端到端：OSS→登录→订阅→解密→YAML**
+├── scripts/                        local.sh / local.ps1（一键运行 + 自检）
+├── deploy/                         systemd 定时刷新（service + timer）
+├── .github/workflows/ci.yml        语法 + 单测 + 敏感串扫描
 ├── tools/
 │   ├── probe_reachability.py       可达性与封锁判定
 │   ├── sni_bypass.py               SNI 子域绕行验证
