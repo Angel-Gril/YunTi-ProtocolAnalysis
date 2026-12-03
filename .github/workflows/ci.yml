@@ -49,7 +49,7 @@ jobs:
             echo "::error::疑似提交了真实凭据"; exit 1
           fi
           # 本机路径与账号
-          if grep -rInE '1151260282|Qq123456' . ; then
+          if grep -rInE '1151260[0-9]{3}@|Qq12345[0-9]' . ; then
             echo "::error::疑似提交了账号信息"; exit 1
           fi
           echo "clean"

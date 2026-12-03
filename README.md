@@ -89,7 +89,7 @@ X-Forwarded-Proto: https
 ```
 
 ```json
-{"data":"eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpZCI6MTk0MDQsInNlc3Npb24iOiIwOTMyNTZlZS4uLiJ9.<sig>"}
+{"data":"<JWT: header.payload.signature>"}
 ```
 
 响应同时 `Set-Cookie: auth=<同一 JWT>; Max-Age=2592000`。

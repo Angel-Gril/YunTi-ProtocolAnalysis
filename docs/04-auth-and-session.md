@@ -21,7 +21,7 @@
 ## 2. JWT 结构
 
 ```
-eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9 . eyJpZCI6MTk0MDQsInNlc3Npb24iOiIwOTMyNTZlZS4uLiJ9 . <sig>
+eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9 . eyJpZCI6MSwic2Vzc2lvbiI6IjAwMDAuLi4ifQ . <sig>
 └──────── header ────────┘            └────────────── payload ──────────────┘
 ```
 
