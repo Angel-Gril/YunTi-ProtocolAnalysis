@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## 1.2.0 — 2026-12-03（协议规格与看门狗）
+
+### 新增
+
+- **`docs/11-client-protocol-spec.md`**：客户端协议规格
+  - SDK 结构（`boardsdk` / `panels/xboard` / `adapters/v2board`）
+  - 端点表（含 `getSubscribe`、`/v2/feed/download`）
+  - **三种订阅形态**：`flag=apex`(XOR) / APXS v2(GCM) / 明文
+  - 13 条错误语义排障表
+  - 请求头装配、域名池逻辑、OSS 配置字段、运行时决策树
+- **`src/watch_sub.py`**：源站看门狗，轮询 → 嗅探 → 解密 → YAML，一条命令
+- **`reports/06-round2-probes.md`**：第二轮探测实录（origin 溯源 / Host 置换 / Apex.php）
+
+### 发现
+
+- `?flag=apex` + 服务端 `Apex.php` 插件 = **XOR 加密的订阅格式**，密钥须与打包机器人 `XOR_KEY` 一致
+- 本站 `Apex.php` 未部署（404 / `Api Error!`），客户端降级到 APXS
+- 订阅域 `47.76.203.229` 是 **Cloudflare 中国网络边缘**，不是源站
+- 面板 nginx 对任意 Host 返回默认站，但订阅类路径按前缀改写为落地页
+- 套餐目录 6 档（¥15/月 100GB 起）已完整采集
+
+### 验证
+
+- `watch_sub.py` 自测：base64 URI 载荷 → 2 节点 → 合法 mihomo YAML
+- 订阅域复测仍 520；`flag=apex` / `mode=secure` 均无响应
+
 ## 1.1.0 — 2026-12-03（客户端解包）
 
 ### 新增

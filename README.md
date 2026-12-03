@@ -45,6 +45,8 @@
 | 🧭 **节点清单** | ✅ | `action=showserverlist` 泄露 76 个节点 / 10 个地区 / 全部 Online |
 | 🧩 **客户端静态分析** | ✅ | 三平台拆包（APK / Linux / OpenWrt）；远程配置源 5 个；XOR+Base64；`X-Client-*` 全表 |
 | 📘 **厂商白皮书** | ✅ | OpenWrt 包里带 16 KB `SECURE-OPENWRT.md`，把协议与威胁模型写明了 |
+| 🧾 **客户端协议规格** | ✅ | 端点表 / 三种订阅形态 / 13 条错误语义 / 域名池逻辑，见 [docs/11](docs/11-client-protocol-spec.md) |
+| ⏱ **源站看门狗** | ✅ | `watch_sub.py` 轮询订阅，恢复即自动解密并落成 YAML |
 | 🔐 **APXS v2 信封** | 🟡 | 算法定死为 **Ed25519 + AES-256-GCM**；**3 个内置密钥常量已提取**，缺真信封定角色 |
 | 📦 **节点落地 YAML** | ❌ | 卡在订阅源站 520/521，见 [reports/02](reports/02-origin-520-521.md) |
 
@@ -118,6 +120,9 @@ python3 src/panel.py --cookie out/cookie.txt --dump out/
 
 # 4) 若已拿到 APXS 信封
 python3 src/apxs_decrypt.py --in sub.apxs --out sub.yaml
+
+# 5) 源站恢复后一条命令搞定（轮询 → 嗅探 → 解密 → YAML）
+python3 src/watch_sub.py --url-file out/subscribe.txt --out out --interval 300
 ```
 
 产物目录：
@@ -163,6 +168,9 @@ out/
 | 15 | 厂商 OpenWrt 白皮书确证：**APXS v2 = Ed25519 验签 → AES-256-GCM**；签名前缀有 `apex-sub-sign-v2` 与 `apex-sub-sign-c1` 两种 |
 | 16 | 客户端真实接口是 `/api/v1/user/getSubscribe`（不是 `user/subscribe`），另有 `/v2/feed/download?ticket=&mode=secure` 备用线 |
 | 17 | 客户端设计为「OSS 配置决定域名与路径，失败不重试、每次换新令牌」—— 这解释了为什么 520 会稳定复现而不会自动切换 |
+| 18 | 客户端还有**第三种订阅形态**：`?flag=apex` + 服务端 `Apex.php` 插件做 **XOR 加密**，密钥须与打包机器人的 `XOR_KEY` 逐字节一致 |
+| 19 | 面板 `/Apex.php` 未部署（404 / `Api Error!`），客户端会降级到 APXS —— 所以线上走的是信封而不是 XOR |
+| 20 | SDK 结构已还原：`boardsdk` + `panels/xboard` + `adapters/v2board`，解释了「网页一套接口、客户端另一套」的根源 |
 
 ## 🗂 目录结构
 
@@ -178,7 +186,8 @@ out/
 │   ├── 07-apexs-envelope.md        APXS v2 结构、厂商文档、3 个密钥候选
 │   ├── 08-extraction-routes.md     四条路线与退出判据
 │   ├── 09-hardening-cwe602.md      厂商侧加固建议（CWE-602 / 307 / 798）
-│   └── 10-openwrt-package.md       路由器包解剖 + 白皮书要点
+│   ├── 10-openwrt-package.md       路由器包解剖 + 白皮书要点
+│   └── 11-client-protocol-spec.md  客户端协议规格（端点/形态/错误语义）
 ├── reports/                        过程记录（含失败与事故）
 ├── src/
 │   ├── ynk.py                      网络底座：DoH + SNI 直连 + 分块解码
@@ -186,7 +195,8 @@ out/
 │   ├── apex_protocol.py            APXS v2 容器解析与常量
 │   ├── apxs_decrypt.py             信封解密 CLI
 │   ├── extract_nodes.py            节点抽取与渲染
-│   └── health_check.py             订阅健康检查
+│   ├── health_check.py             订阅健康检查
+│   └── watch_sub.py                源站看门狗：恢复即自动出 YAML
 ├── tools/
 │   ├── probe_reachability.py       可达性与封锁判定
 │   ├── sni_bypass.py               SNI 子域绕行验证
