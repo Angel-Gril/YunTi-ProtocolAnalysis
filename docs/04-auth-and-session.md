@@ -37,12 +37,12 @@ eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9 . eyJpZCI6MTk0MDQsInNlc3Npb24iOiIwOTMyNTZlZ
 
 ## 3. 单会话语义（重要）
 
-服务端把 `session` 存在用户表上。**每次登录都会覆盖它**，
+服务端把 `session` 存在用户表上。**每次走 `/api/?action=login` 都会覆盖它**，
 于是先前签发的 JWT 立即失效——即使它还没过期。
 
 ```text
-t0  login() → session=A  → token_A 有效
-t1  login() → session=B  → token_A 立即失效，token_B 有效
+t0  /api?action=login      → session=A  → token_A 有效
+t1  /api?action=login      → session=B  → token_A 立即失效，token_B 有效
 ```
 
 实测踩坑记录：
@@ -53,8 +53,16 @@ t1  login() → session=B  → token_A 立即失效，token_B 有效
 | 再用 `/api/?action=login` 复查 | ✖️ token_A 被顶掉，后续所有请求 403 |
 | 用「旧」令牌打 `/api/v1/user/info` | 403，且报错文案与「凭证类型不对」完全相同 |
 
-**工程结论**：调试期只登录**一次**，把 JWT 落盘复用；
-确需重登时，先确认没有并行任务在用旧令牌。
+**补充实测（第二轮）**：`/api/v1/passport/auth/login` 与 `/api/?action=login`
+**不在同一个会话空间**——前者登录后，网页 Cookie 依然有效（refreshcache 仍 200）。
+所以：
+
+```text
+/api?action=login              → 轮换 web session（会顶掉旧 JWT）
+/api/v1/passport/auth/login    → 另一套 token，不影响 web session，但也进不了 /api/v1/user/*
+```
+
+**工程结论**：调试期只走一条登录路径；确需两条都试时，先冻住 web Cookie 再试 v1。
 
 ## 4. 最小登录实现
 

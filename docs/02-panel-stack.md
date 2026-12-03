@@ -57,6 +57,18 @@
 > 结论：`/api/v1/user/*` 这一片是**挂了壳的旧 v2board 路由**。
 > 真正的鉴权被搬到了自定义层，兼容层只留了 `guest` 的公开接口和几张桩页。
 
+**第二轮干净复测**（只走 `/api/v1/passport/auth/login`，不复用旧会话，
+分别用 `raw / Bearer / token / cookie` 四种携带方式打三条路由）：
+
+```text
+/api/v1/user/info          → 403 ×4（全部「未登录或登陆已过期」）
+/api/v1/user/server/fetch  → 403 ×4
+/api/v1/user/getSubscribe  → 200 落地页 ×4
+```
+
+→ 排除「会话被顶掉」的可能，确认是**中间件根本不认这套凭证**。
+同时发现 `passport/auth/login` 返回的 `token`（32 位 hex）在 v1 层也不生效。
+
 ### 2.3 独立订阅域
 
 | 路径 | 结果 | 说明 |
