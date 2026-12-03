@@ -43,8 +43,9 @@
 | 🔑 **登录与会话测绘** | ✅ | `GET /api/?action=login` → JWT 写入 `auth` Cookie；JWT 内含 `id + session`，每次登录轮换 |
 | 🎫 **订阅令牌生命周期** | ✅ | `T_` + 32 位 base62；面板明示「仅可使用一次」，`resetSecuritynew` 可轮换 |
 | 🧭 **节点清单** | ✅ | `action=showserverlist` 泄露 76 个节点 / 10 个地区 / 全部 Online |
-| 🧩 **客户端静态分析** | ✅ | Flutter AOT + Go 内核；远程配置源 5 个；XOR+Base64；`X-Client-*` 证明头全表 |
-| 🔐 **APXS v2 信封** | 🟡 | 常量与结构已定位（`APXS`/`apex-sub-v2`/`apex-sub-sign`），字节级验证**缺真信封** |
+| 🧩 **客户端静态分析** | ✅ | 三平台拆包（APK / Linux / OpenWrt）；远程配置源 5 个；XOR+Base64；`X-Client-*` 全表 |
+| 📘 **厂商白皮书** | ✅ | OpenWrt 包里带 16 KB `SECURE-OPENWRT.md`，把协议与威胁模型写明了 |
+| 🔐 **APXS v2 信封** | 🟡 | 算法定死为 **Ed25519 + AES-256-GCM**；**3 个内置密钥常量已提取**，缺真信封定角色 |
 | 📦 **节点落地 YAML** | ❌ | 卡在订阅源站 520/521，见 [reports/02](reports/02-origin-520-521.md) |
 
 ## 🧩 协议速览
@@ -136,7 +137,7 @@ out/
 |---|---|---|---|
 | **A. 网页会话** | 复用 `auth` Cookie 调 `action` API，读控制台内联 `subinfo` | 仅 python3 | ✅ 已验证 |
 | **B. 订阅直取** | 用 `T_` 令牌打订阅域，拿 base64/APXS | 需源站存活 | ❌ 520/521 |
-| **C. 客户端复现** | 逆向 `apex_client`，复刻 UA + `X-Client-*` + 信封解密 | APK + 静态分析 | 🟡 头表已还原，密钥待取 |
+| **C. 客户端复现** | 逆向 `apex_client`，复刻 UA + `X-Client-*` + 信封解密 | APK/Linux/OpenWrt 包 | 🟡 头表+密钥候选已还原，缺站点包证书 |
 | **D. 远程配置** | 拉 `1yt_apexv2.json` 得域名池，绕过单域名封锁 | 需 OSS 凭证/证书 | ❌ 404 |
 
 四条路线的判据、失败记录与下一步见 [docs/08-extraction-routes.md](docs/08-extraction-routes.md)。
@@ -157,6 +158,11 @@ out/
 | 10 | 客户端新增 **23 个 `X-Client-*` 设备证明头**（含加速度/陀螺仪/磁力计探针），把「设备可信度」带进了订阅分发链路 |
 | 11 | 远程配置 `1yt_apexv2.json` 五个源全部 404 —— 与 FlyBird 的「配置 CDN 要专用证书」现象一致，怀疑同为 mTLS/凭证门禁 |
 | 12 | 节点面：**76 个节点 / 10 个地区**（港 20、台 10、新 10、日 10、美 10、马 5、英 5、泰 2、菲 2、土 2），全部 Online |
+| 13 | 三平台客户端同为 **7.3.1 / 2026-11-13**，包标识 `com.yytapp.clients.apex`，与 FlyBird 的 `apex` 同一命名空间 |
+| 14 | 在 `libapp.so` 挖出 **3 个内置 32 字节常量**（Android/Linux 完全一致），与该族已知的「AES / 订阅签名公钥 / 配置签名公钥」三元组吻合 |
+| 15 | 厂商 OpenWrt 白皮书确证：**APXS v2 = Ed25519 验签 → AES-256-GCM**；签名前缀有 `apex-sub-sign-v2` 与 `apex-sub-sign-c1` 两种 |
+| 16 | 客户端真实接口是 `/api/v1/user/getSubscribe`（不是 `user/subscribe`），另有 `/v2/feed/download?ticket=&mode=secure` 备用线 |
+| 17 | 客户端设计为「OSS 配置决定域名与路径，失败不重试、每次换新令牌」—— 这解释了为什么 520 会稳定复现而不会自动切换 |
 
 ## 🗂 目录结构
 
@@ -169,9 +175,10 @@ out/
 │   ├── 04-auth-and-session.md      登录、JWT 结构、单 session 语义
 │   ├── 05-subscription-lifecycle.md 令牌单次使用与重置
 │   ├── 06-client-analysis.md       APK 拆解、远程配置、X-Client 头表
-│   ├── 07-apexs-envelope.md        APXS v2 结构与常量证据
+│   ├── 07-apexs-envelope.md        APXS v2 结构、厂商文档、3 个密钥候选
 │   ├── 08-extraction-routes.md     四条路线与退出判据
-│   └── 09-hardening-cwe602.md      厂商侧加固建议（CWE-602 / 307 / 798）
+│   ├── 09-hardening-cwe602.md      厂商侧加固建议（CWE-602 / 307 / 798）
+│   └── 10-openwrt-package.md       路由器包解剖 + 白皮书要点
 ├── reports/                        过程记录（含失败与事故）
 ├── src/
 │   ├── ynk.py                      网络底座：DoH + SNI 直连 + 分块解码

@@ -34,6 +34,29 @@ MAGIC = b"APXS"
 AAD_PREFIX = b"apex-sub-v2\x00"          # 注意结尾 NUL
 SIGN_PREFIX = b"apex-sub-sign-v2\x00"    # 注意结尾 NUL
 
+# 厂商 OpenWrt 文档（SECURE-OPENWRT.md）明确写了两种签名前缀：
+#   "apex-sub-sign-v2"   —— 国际/标准线
+#   "apex-sub-sign-c1"   —— 另一条线（推测为区域变体）
+# 实测内核里两者都存在，验签时应当都试。
+SIGN_PREFIXES = (b"apex-sub-sign-v2\x00", b"apex-sub-sign-c1\x00")
+
+# ------------------------------------------------------------------ 密钥候选
+#
+# 来源：libapp.so（Dart AOT 快照）的字符串池，取「43 字符 base64 + '='」的常量。
+# 交叉验证：Android(arm64) 与 Linux(x86_64) 两个构建中**完全一致**，
+#           说明是品牌级内置常量，而非某次构建的产物。
+# 数量：恰好 3 个 —— 与该家族已知的「AES 密钥 / 订阅签名公钥 / 配置签名公钥」
+#       三元组吻合（对照 FlyBird 的 k1/k2/k3）。
+#
+# ⚠️ 未验证：本项目未取得真实信封，无法用 GCM tag 或 Ed25519 验签确认角色。
+#    拿到信封后用 `apxs_decrypt.py --search <libapp.so>` 或 `try_candidates()`
+#    让密码学自己回答。
+CANDIDATE_KEYS = [
+    "AsqcAn4c/h5ShuOenrpGIRjQwB66xkmbfDWayWf24Eo=",   # → 02ca9c02…6e04a
+    "NUHGZhNSmlpQU6BCZkSC8dNxX0iU7m2pt02yvsGQoaE=",   # → 3541c666…0a1a1
+    "WARPkU2e1DJFP7OJ3Je6lIYMsR1IkPrhdyHaa5W04cA=",   # → 58044f91…4e1c0
+]
+
 HEADER_LEN = 25
 TAG_LEN = 16
 SIG_LEN = 64
@@ -203,6 +226,33 @@ def search_sign_key(blob: bytes, candidates) -> bytes | None:
         except Exception:
             continue
     return None
+
+
+def try_candidates(blob: bytes) -> dict:
+    """把三个内置候选逐个当作 AES 密钥试 GCM tag，一次性判定角色。
+
+    返回 {"aes_key": <b64 or None>, "aes_role_index": 0|1|2|None}
+    """
+    import base64
+
+    out = {"aes_key": None, "aes_role_index": None, "detail": []}
+    for idx, b64 in enumerate(CANDIDATE_KEYS):
+        key = base64.b64decode(b64)
+        try:
+            ok = verify_tag(blob, key)
+        except Exception as exc:                  # noqa: BLE001
+            out["detail"].append((idx, f"err:{exc}"))
+            continue
+        out["detail"].append((idx, "tag-ok" if ok else "tag-bad"))
+        if ok:
+            out["aes_key"] = b64
+            out["aes_role_index"] = idx
+            break
+    return out
+
+
+def signature_prefix_candidates() -> tuple[bytes, bytes]:
+    return SIGN_PREFIXES
 
 
 def find_32b_constants(path: str, min_len: int = 32) -> list[bytes]:

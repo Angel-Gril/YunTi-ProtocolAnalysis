@@ -29,6 +29,26 @@ yytapp.apk
 > `assets/cer/` 为空这点很关键：FlyBird 版本靠 mTLS 证书，
 > 而这个 ODM 把身份验证搬到了 **HTTP 头**（见 §4）。
 
+## 1b. 三平台包对照（同一版本 7.3.1）
+
+| 平台 | 产物 | 结构 | 内核 |
+|---|---|---|---|
+| Android | `yytapp-speed.apk` 82.7 MB | `classes.dex` + `libapp.so` + `libgojni.so` | Go（gomobile） |
+| Linux | `...-amd64.tar.gz` → `com.yytapp.clients.apex` | `apex` 启动器 + `ApexCore`(62 MB) + `ApexHelperService`(Rust) + `lib/libapp.so` | Go 1.25.2 |
+| OpenWrt | `...-arm64.ipk` | LuCI 插件 + 58 MB 单文件内核 | 同 Go 内核 |
+| Windows | `yytapp-setup.exe` 65.8 MB | Inno Setup（未展开，见报告 05） | — |
+
+三者共用**同一份 Dart 业务代码**与**同一套内置常量**：
+
+```text
+包标识  com.yytapp.clients.apex
+品牌    ？？（brand.json 里是「一云梯-极速版」）
+版本    7.3.1 / build 1794563536 / 2026-11-13
+```
+
+> Linux 包解开后目录名叫 `com.yytapp.clients.apex`，
+> 与 FlyBird 的 `apex` 同一命名空间 —— 供应链同源的最直接证据。
+
 ## 2. config.yaml：把架构写在脸上
 
 ```yaml

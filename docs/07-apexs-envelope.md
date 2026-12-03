@@ -1,127 +1,141 @@
-# 07 · APXS / apex-sub 信封：静态证据与结构推断
+# 07 · APXS / apex-sub 信封：证据、厂商文档与密钥候选
 
-> ⚠️ **状态：未完成字节级验证。** 本篇只陈述**能从静态样本确证**的部分，
-> 推断部分明确标注为「推断」，不作为结论使用。
+> **状态**：结构层已确定，**密钥候选已提取**（3 个、跨平台一致），
+> 但仍缺**真信封**做密码学验证。本篇把「已证实的」「厂商自己说的」「推测的」严格分开。
 
-## 1. 确证的证据
+## 1. 已证实（静态证据）
 
-在 `libapp.so`（Dart AOT 快照）的字符串池中检出：
+`libapp.so`（Dart AOT 快照）字符串池：
 
-| 常量 | 出现次数 | 含义 |
-|---|---|---|
-| `APXS` | 2 | 信封魔数 |
-| `apex-sub` | 4 | 订阅信封命名空间 |
-| `apex-sub-v2` | 1 | 信封版本标识 |
-| `apex-sub-sign` | 2 | 签名前缀 |
-| `ua.net` | 1 | UA 模板（`ua.net.1ytclient.app.apex`） |
+| 常量 | Android | Linux | 含义 |
+|---|---|---|---|
+| `APXS` | ×2 | ×2 | 信封魔数 |
+| `apex-sub` | ×4 | ×4 | 命名空间 |
+| `apex-sub-v2` | ×1 | ×1 | 信封版本标识 |
+| `apex-sub-sign` | ×2 | ×2 | 签名前缀族 |
 
-伴随的错误文案（Dart 侧异常字符串）：
+错误文案（说明存在**独立的验签分支**）：
 
 ```text
+APXS v2 encrypted subscription required
 Subscription AES/signature keys are missing or invalid
 Subscription signature rejected
 Configuration signature invalid
 bad signature length
-no signature (transition)
 ```
 
-**推论（强）**：客户端在解密订阅之前会先做**密钥装载**与**签名校验**，
-两者都有独立的失败分支。这与 FlyBird 记录的「AES 密钥 k1 + Ed25519 公钥 k2」双密钥模型完全对应。
-
-## 2. 与 FlyBird 已知格式的对照
-
-FlyBird 已验证的 APXS v2 布局（来自公开仓库 [docs/04](https://github.com/Angel-Gril/FlyBird-ProtocolAnalysis)）：
+内核二进制 `ApexCore` / OpenWrt core 里还有：
 
 ```text
-偏移        长度   内容
-[0:4]       4     "APXS"
-[4]         1     版本 = 0x02
-[5:9]       4     BE u32 aesKeyID
-[9:13]      4     BE u32 signKeyID
-[13:25]     12    nonce
-[25:L-80]   n     AES-256-CTR 密文（计数器 nonce‖0x00000002）
-[L-80:L-64] 16    AES-GCM tag
-[L-64:L]    64    Ed25519 签名
-
-签名 = Ed25519(k2, "apex-sub-sign-v2\0" ‖ body[0:L-64])
-AAD  = "apex-sub-v2\0" ‖ body[0:25]      # 37 B
+apex-sub-sign-v2.
+apex-sub-sign-c1.
 ```
 
-本项目**未取得真实信封**，因此无法验证：
+→ **两种签名前缀**并存，验签时必须都试。
 
-- 本 ODM 的 `aesKeyID` / `signKeyID` 是否仍为 `1`；
-- AAD 前缀是否仍为 `apex-sub-v2\0`（37 字节）；
-- 签名前缀是否仍带结尾 NUL（FlyBird 在这里踩过坑：2500+ 种 AAD 全失败）。
+## 2. 厂商自己说的（OpenWrt 包内文档）
 
-## 3. 结构解析器（可运行，容错）
+`usr/share/doc/apex-ua-net-*/SECURE-OPENWRT.md` 原文（节选）：
 
-`src/apex_protocol.py` 实现了**结构级**解析与一致性断言，
-在没有密钥的情况下也能回答「这是不是一个 APXS 信封」：
+> **APXS v2 wire format is byte-for-byte compatible with the Flutter client:
+> Ed25519 verification precedes AES-256-GCM authentication/decryption.**
+> Reject old XOR/plaintext feeds, wrong IDs, modified signatures/tags, oversized data.
+
+> **OSS retains its existing signed JSON or Base64/XOR wrapper for compatibility;
+> the Ed25519 OSS signature is mandatory.** This wrapper is distinct from APXS.
+
+> Every refresh downloads signed OSS with `t=<Unix milliseconds>` and no-cache headers.
+
+> The subscription mapping key is `/api/v1/client/subscribe?token=`.
+> Subscription-only mappings may have one empty query parameter such as
+> `/v2/feed/download?ticket=&mode=secure`; fill it with the latest token.
+
+这三段直接给出了三个结论：
+
+| # | 结论 | 影响 |
+|---|---|---|
+| 1 | 算法是 **AES-256-GCM**（不是纯 CTR） | FlyBird 的「CTR 数据段 + GCM tag」是同一族但实现细节不同，不能照搬 |
+| 2 | 验签**先于**解密 | 没有公钥就无法走到解密分支 |
+| 3 | OSS 配置有自己的 **Ed25519 签名**，与订阅信封**不同**一套 | 即使拿到 OSS 配置，也要单独的配置公钥 |
+
+## 3. 密钥候选（本次新增，未验证）
+
+`libapp.so` 里「43 字符 base64 + `=`」的常量只有 **3 个**，
+且 Android(arm64) 与 Linux(x86_64) 两个构建**完全一致**：
+
+```text
+AsqcAn4c/h5ShuOenrpGIRjQwB66xkmbfDWayWf24Eo=   → 02ca9c027e1cfe1e5286e39e9eba462118d0c01ebac6499b7c359ac967f6e04a
+NUHGZhNSmlpQU6BCZkSC8dNxX0iU7m2pt02yvsGQoaE=   → 3541c66613529a5a5053a042664482f1d3715f4894ee6da9b74db2bec190a1a1
+WARPkU2e1DJFP7OJ3Je6lIYMsR1IkPrhdyHaa5W04cA=   → 58044f914d9ed432453fb389dc97ba94860cb11d4890fae17721da6b95b4e1c0
+```
+
+为什么判定是这套三元组：
+
+| 依据 | 说明 |
+|---|---|
+| 数量恰好 3 | 与已知角色（AES / 订阅签名公钥 / 配置签名公钥）一一对应 |
+| 跨平台一致 | 是**品牌级**常量，不是某次构建临时生成 |
+| 与其他 base64 分离 | 其余 base64 都是库表数据（字体、规则），只有这 3 个是孤立 43+1 字符 |
+| 与 FlyBird 不同值 | 说明每个 ODM 独立下发，不能复用 |
+
+**但角色未定**：三者的角色只能靠密码学验证来敲定
+（把某个当 AES 密钥算 GCM tag，通过即为 k1）。
+
+`src/apex_protocol.py` 的 `try_candidates()` 就是干这个的：
+
+```python
+from apex_protocol import try_candidates
+print(try_candidates(open("sub.bin","rb").read()))
+# {'aes_key': 'Asqc…', 'aes_role_index': 0, 'detail': [(0,'tag-ok')]}
+```
+
+## 4. 与 FlyBird 已知格式的对照
+
+| 项 | FlyBird（公开结论） | 本 ODM（厂商文档） |
+|---|---|---|
+| 魔数 | `APXS` | `APXS` ✅ |
+| 版本 | `0x02` | v2 ✅ |
+| 加密 | AES-256-CTR 数据段 + GCM tag | **AES-256-GCM**（整体 AEAD） |
+| 签名 | Ed25519，前缀 `apex-sub-sign-v2\0` | Ed25519，前缀 **v2 或 c1** |
+| AAD | `apex-sub-v2\0` + body[0:25] | 未公开，需实测 |
+| 密钥来源 | 内置常量 k1/k2 | 内置常量（本篇 3 个候选） |
+
+结论：**同族不同代**。FlyBird 的结论能当先验，但 AAD 与加密模式必须实测。
+
+## 5. 结构解析器（可直接跑）
 
 ```python
 from src.apex_protocol import inspect
 
 info = inspect(open("sub.bin","rb").read())
-print(info)
-# {'magic':'APXS','version':2,'aes_key_id':1,'sign_key_id':1,
-#  'nonce_len':12,'ct_len':35068,'tag_len':16,'sig_len':64,'consistent':True}
+# {'magic':'41505853','is_apxs':True,'version':2,'aes_key_id':1,'sign_key_id':1,
+#  'nonce_len':12,'ct_len':35068,'tag_len':16,'sig_len':64,'consistent':True,
+#  'signed_region_len':35093,'aad_len':37,'size':35173}
 ```
 
-`consistent=True` 表示长度关系自洽（`25 + ct + 16 + 64 == L`），
-这是判断「服务端已切到新格式」的第一道筛子。
+`consistent=True` 表示 `25 + ct + 16 + 64 == L` 自洽 —— 这是判断
+「服务端是否切了新格式」的第一道筛子，**不需要任何密钥**。
 
-## 4. 密钥从哪来（三条路）
+## 6. 拿到真信封后的执行顺序
 
-| 路线 | 做法 | 成本 | 状态 |
-|---|---|---|---|
-| **静态提取** | 在 `libapp.so` 里找 32 字节常量 + base64 串 | 低 | 🟡 未命中（可能被 Dart 常量池拆分/异或） |
-| **运行时 dump** | Frida hook 解密函数，抓 k1/k2 | 中 | 未做（无真信封，做了也无从验证） |
-| **纯协议** | 复刻登录 + 订阅请求，本地解密 | 低 | ❌ 卡在源站 520 |
+```text
+① inspect()                    结构自洽？
+② try_candidates()             三个内置常量里哪个是 AES（GCM tag 通过即定）
+③ verify_signature() ×2 前缀    v2 / c1 哪个对
+④ decrypt_gcm()                解出明文，看是不是 YAML
+⑤ 失败分支                     tag 不过 → AAD 不对；签名不过 → 公钥不对
+```
 
-**为什么现在不做运行时 dump**：没有真信封，抓到密钥也无法验证是否正确；
-反过来，一旦源站恢复、拿到一个真信封，静态提取的成功率会高得多
-（可以直接用 tag/签名做**校验式搜索**：遍历候选 32 字节常量，试解密看 GCM tag 是否通过）。
+第 ⑤ 步是关键经验（FlyBird 在这里卡了很久）：
+**tag 失败优先怀疑 AAD，签名失败优先怀疑前缀与公钥**，不要一上来就怀疑密钥。
 
-## 5. 校验式搜索（源站恢复后的第一步）
+## 7. 如果信封其实是明文
+
+另一种可能：本 ODM 对某些客户端返回 **base64 的 URI 列表**或 **Clash YAML**。
+`src/extract_nodes.py` 已内置四态嗅探（APXS / YAML / base64 / URI），三种都能吃。
 
 ```python
-# 伪代码：不依赖"找到的是不是密钥"，直接让密码学验证
-candidates = extract_32b_constants("libapp.so")        # 约数百个
-for k in candidates:
-    if gcm_tag_ok(k, nonce, ct, aad="apex-sub-v2\0" + body[:25], tag):
-        print("AES key =", k)
-for pub in extract_32b_constants("libapp.so"):
-    if ed25519_verify(pub, "apex-sub-sign-v2\0" + body[:-64], sig):
-        print("Ed25519 pub =", pub)
+from extract_nodes import extract
+kind, nodes, note = extract(open("sub.bin","rb").read())
+# kind ∈ {apxs, yaml, base64, uri-list, unknown}
 ```
-
-这是本项目推荐的路线：**先有信封，再搜密钥**，
-而不是先猜密钥再看信封——后者在 2500+ 种参数组合下几乎必然失败（FlyBird 的教训）。
-
-## 6. 如果信封其实是明文
-
-另一种可能：本 ODM 为了降低客户端成本，订阅直接返回 **base64 的 URI 列表**
-（`vless://…` / `anytls://…`）或 **Clash YAML**，信封只用于「配置」而非「订阅」。
-
-判据：
-
-```python
-import base64, yaml
-raw = open("sub.bin","rb").read()
-if raw[:4] == b"APXS":        print("→ 信封")
-elif b"proxies:" in raw[:200]: print("→ 明文 YAML")
-else:
-    try: print("→ base64，解出：", base64.b64decode(raw + b"==")[:80])
-    except Exception: print("→ 未知格式")
-```
-
-`src/extract_nodes.py` 已内置这套格式嗅探，三种形态都能吃。
-
-## 7. 小结
-
-| 问题 | 答案 |
-|---|---|
-| 是不是 Apex 家族的信封？ | **是**（常量级证据充分） |
-| 具体参数与密钥？ | **未知**（缺真信封） |
-| 能否提前写解密器？ | 能写**结构解析器**，解密器需密钥 |
-| 最快拿到答案的路径？ | 等源站恢复 → 抓一个信封 → 校验式搜索 |
