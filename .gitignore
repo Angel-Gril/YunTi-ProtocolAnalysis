@@ -1,0 +1,36 @@
+# 运行产物（含凭据，绝不入库）
+out/
+*.cookie
+cookie.txt
+auth.txt
+token.txt
+token.json
+*.apks
+*.apk
+*.exe
+*.dmg
+*.pkg
+
+# 抓包 / 二进制样本
+*.bin
+*.raw
+samples/x/
+samples/*.bin
+samples/*.apk
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 临时
+*.log
+*.tmp

@@ -1,0 +1,43 @@
+# 订阅载荷样例（脱敏占位）
+# 说明：这是「拿到订阅后应该长什么样」的参照物，不是真实节点。
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+
+proxies:
+  - name: "香港 01"
+    type: vless
+    server: hk01.example.invalid
+    port: 14301
+    uuid: 00000000-0000-0000-0000-000000000000
+    udp: true
+    tls: true
+    servername: example.invalid
+    client-fingerprint: chrome
+
+  - name: "日本 01"
+    type: anytls
+    server: jp01.example.invalid
+    port: 14302
+    password: PLACEHOLDER_PASSWORD
+    client-fingerprint: chrome
+
+  - name: "美国 01"
+    type: trojan
+    server: us01.example.invalid
+    port: 443
+    password: PLACEHOLDER_PASSWORD
+    udp: true
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - "香港 01"
+      - "日本 01"
+      - "美国 01"
+
+rules:
+  - MATCH,PROXY

@@ -1,0 +1,24 @@
+# 一云梯面板配置样例（脱敏）
+# 复制为 config.local 后填写，不要提交到版本库
+
+[panel]
+# 面板真实域（随运营方轮换，可用 tools/probe_reachability.py 重新定位）
+host = w12.1ytweb02.cc
+# 直连 IP（可选；留空则自动 DoH 解析）
+ip = 47.76.175.50
+# 若域名被精确拦截，用通配子域作 SNI
+sni =
+
+[account]
+email = <EMAIL>
+password = <PASSWORD>
+
+[subscribe]
+# 由 panel.py 自动从 /dashboard 解析，无需手填
+url =
+# 输出目录
+outdir = out
+
+[probe]
+# 源站恢复检测间隔（秒）
+interval = 300
