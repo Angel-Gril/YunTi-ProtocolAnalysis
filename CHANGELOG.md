@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 2.1.0 — 2026-12-09（7.5.1 复测）
+
+### 新增
+
+- docs/13-v751-protocol-diff.md：7.3.1 → 7.5.1 协议变更对照
+- eports/08-v751-retest.md：复测记录，含「订阅 CDN 拉黑本机 IP」的判定过程
+- src/fetch_all.py：新增 --sub-host，登录后打印 sign_key
+
+### 变更
+
+- 面板迁到 w13.1ytweb02.cc（Cloudflare），**全站强制 mTLS**
+- 登录返回：JWT → 不透明 Bearer + 会话级 sign_key
+- 新增请求签名头 X-Req-Ts / X-Req-Nonce / X-Req-Sign，OSS 新增 client_sign_key
+- 旧 /api?action=* 分发器删除，全部收敛到 /v2/*
+- 客户端混淆加强（函数名剥离），字符串常量仍可读
+
+### 未变
+
+- APXS v2、三个密钥常量、三张 mTLS 证书、OSS XOR 密钥 —— 逐字节相同
+- 节点规模 76 / 类型 vless / 地区分布不变
+
+### 已知限制
+
+- 订阅 CDN 对本机出口 IP 拉黑（第三方多地探测正常），端口范围本轮未取到
 ## 2.0.0 — 2026-12-03（打通：76 节点落地）
 
 ### 突破

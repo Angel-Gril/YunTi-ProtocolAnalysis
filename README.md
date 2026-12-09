@@ -13,7 +13,7 @@
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square"></a>
     <a href="NOTICE-LEGAL.md"><img alt="Usage" src="https://img.shields.io/badge/usage-authorized%20research-orange?style=flat-square"></a>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20OpenWrt-334155?style=flat-square">
-    <img alt="Client" src="https://img.shields.io/badge/client-7.3.1-0b7285?style=flat-square">
+    <img alt="Client" src="https://img.shields.io/badge/client-7.3.1%20~%207.5.1-0b7285?style=flat-square">
     <a href="https://github.com/Angel-Gril/YunTi-ProtocolAnalysis/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Angel-Gril/YunTi-ProtocolAnalysis/ci.yml?style=flat-square&label=ci"></a>
   </p>
 
@@ -214,6 +214,12 @@ out/
 | 25 | APXS v2 密钥定角色：`WARPkU2e1DJFP7OJ3Je6lIYMsR1IkPrhdyHaa5W04cA=` 为 AES-256-GCM 密钥，AAD = `"apex-sub-v2\0" + header[0:25]` 一次通过 |
 | 26 | 落地结果：**76 节点 / vless+xtls-rprx-vision / 端口 10701–10785 / 单域名 + 76 个随机 SNI / 111 规则**，与面板 `showserverlist` 完全吻合 |
 | 27 | 节点域名**只在该机场私有 DoH 有记录**，公共 DNS 查不到 —— 又一层反挖设计 |
+| 28 | **7.5.1（2026-12-07）**：面板搬到 w13.1ytweb02.cc 并**上 Cloudflare**，全站强制 mTLS —— 不带证书连 / 都返回 0 字节 |
+| 29 | 登录模型换血：uth_data 从 JWT 改为不透明 Bearer …，并新增会话级 sign_key、X-Req-Ts/Nonce/Sign 签名头 |
+| 30 | 旧 /api?action=* 分发器**已删除**（404），网页端全部收敛到 /v2/* |
+| 31 | OSS 配置 8956 → 10080 B，新增 client_sign_key / domains_fallback / subscribe_domain_fallback；subscribe_url 改下发占位 xample.com |
+| 32 | **密码学层零变化**：三个密钥常量、三张证书、XOR 密钥、APXS v2 全部逐字节相同；节点仍 76 个、类型仍 vless |
+| 33 | 订阅 CDN 因高频访问把本机 IP 拉黑（第三方多地探测显示主机正常），端口范围本轮未取到 |
 
 ## 🗂 目录结构
 
@@ -231,7 +237,8 @@ out/
 │   ├── 09-hardening-cwe602.md      厂商侧加固建议（CWE-602 / 307 / 798）
 │   ├── 10-openwrt-package.md       路由器包解剖 + 白皮书要点
 │   ├── 11-client-protocol-spec.md  客户端协议规格（端点/形态/错误语义）
-│   └── 12-full-chain.md            **完整链路复现（已打通，76 节点）**
+│   ├── 12-full-chain.md            完整链路复现（已打通，76 节点）
+│   └── 13-v751-protocol-diff.md    **7.5.1 变更对照（Bearer/sign_key/全站 mTLS）**
 ├── reports/                        过程记录（含失败与事故）
 ├── src/
 │   ├── ynk.py                      网络底座：DoH + SNI 直连 + 分块解码

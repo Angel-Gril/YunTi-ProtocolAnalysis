@@ -132,6 +132,7 @@ def main():
     a.add_argument("--xor-key-file", default="out/xor_key.txt")
     a.add_argument("--out", default="out")
     a.add_argument("--api-host", help="覆盖 OSS 里的域名（调试用）")
+    a.add_argument("--sub-host", help="覆盖 OSS 里的订阅域（调试用）")
     args = a.parse_args()
 
     xor_key = None
@@ -147,6 +148,8 @@ def main():
     subs = cfg.get("subscribe_domain") or []
     if args.api_host:
         domains = [args.api_host]
+    if args.sub_host:
+        subs = [args.sub_host]
     print(f"   domains={domains}")
     print(f"   subscribe_domain={subs}")
 
@@ -162,6 +165,10 @@ def main():
     if status != 200:
         sys.exit("登录失败")
     auth = json.loads(body)["data"]["auth_data"]
+    sign_key = json.loads(body)["data"].get("sign_key")
+    print("   auth:", auth[:32], "…")
+    if sign_key:
+        print("   sign_key:", sign_key[:16], "…（7.5.x 新增，当前接口未强制校验）")
 
     print("\n③ 取 access_key")
     status, body = cli.request(api, "/v2/feed/access-token", "GET",
